@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ArrowDownRight, Terminal, Award, Layers, ShieldCheck, Sparkles } from 'lucide-vue-next';
+import SiteLogo from './SiteLogo.vue';
 import {
   BENCHMARK,
   BOARDS,
@@ -8,10 +9,6 @@ import {
   getOverallLeader,
   fmtPct,
 } from '../data/openwsv';
-
-defineEmits<{
-  (e: 'navigate', targetId: string): void;
-}>();
 
 const leader = getOverallLeader();
 
@@ -28,25 +25,9 @@ const meta = [
     <div class="hero-grid pointer-events-none absolute inset-0" aria-hidden="true" />
     <div class="relative mx-auto max-w-6xl px-4 pb-10 pt-12 sm:px-6 sm:pb-14 sm:pt-16">
       <h1
-        class="flex items-center gap-3 text-[48px] font-semibold leading-[0.95] tracking-[-0.04em] text-foreground sm:gap-5 sm:text-[68px]"
+        class="flex items-center gap-2 text-[48px] font-semibold leading-[0.95] tracking-[-0.04em] text-foreground sm:gap-3 sm:text-[68px]"
       >
-        <svg
-          viewBox="0 0 48 48"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="3"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-          class="h-[0.78em] w-auto shrink-0"
-        >
-          <circle cx="24" cy="24" r="20" stroke-dasharray="3 3" opacity="0.35" />
-          <polygon points="24,6 42,16 42,32 24,42 6,32 6,16" />
-          <line x1="24" y1="6" x2="24" y2="42" />
-          <line x1="6" y1="16" x2="42" y2="32" />
-          <line x1="42" y1="16" x2="6" y2="32" />
-          <circle cx="24" cy="24" r="3.5" fill="currentColor" />
-        </svg>
+        <SiteLogo class="size-[0.95em] shrink-0 scale-125" />
         <span>OpenWSV</span>
       </h1>
 
@@ -62,22 +43,20 @@ const meta = [
 
       <!-- Action buttons -->
       <div class="mt-6 flex flex-wrap items-center gap-3">
-        <button
-          type="button"
+        <a
+          href="#leaderboard"
           class="inline-flex h-9 cursor-pointer items-center gap-2 rounded bg-foreground px-4 text-xs font-medium text-background transition-opacity hover:opacity-90"
-          @click="$emit('navigate', 'leaderboard')"
         >
           <span>Explore Leaderboard</span>
           <ArrowDownRight class="size-3.5" />
-        </button>
-        <button
-          type="button"
+        </a>
+        <a
+          href="#repro"
           class="inline-flex h-9 cursor-pointer items-center gap-2 rounded border border-border bg-background px-4 text-xs font-medium text-foreground transition-colors hover:bg-accent"
-          @click="$emit('navigate', 'repro')"
         >
           <span>Reproduce Results</span>
           <Terminal class="size-3.5 text-muted-foreground" />
-        </button>
+        </a>
         <span class="font-mono text-[11px] text-muted-foreground sm:ml-2">
           {{ meta.join(' · ') }}
         </span>

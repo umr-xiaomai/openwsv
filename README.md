@@ -151,18 +151,27 @@ Every accuracy carries a 95% task-level bootstrap CI (1,000 iterations, `seed=20
 
 ## Leaderboard site
 
-The frontend is static and data-driven by `src/data/openwsv.generated.json` (boards / protocol /
-datasets / repro payload). Metrics that were not measured are `pending`, never `0` and never
-estimated; no SOTA / #1 wording is used.
+The frontend uses static site generation (SSG) and reads `src/data/openwsv.generated.json`.
+The build prerenders the homepage and each leaderboard board to HTML. The score tables,
+protocol, datasets and reproduction instructions are present before JavaScript runs. Vue
+hydrates the pages to enable search, filters, sorting and model comparison. Metrics that were
+not measured are `pending`, never `0` or estimated.
 
 ```bash
 pnpm install
 pnpm dev        # local preview
-pnpm build      # production build in dist/
+pnpm build      # static HTML and assets in dist/
+pnpm preview    # serve the generated site locally
+pnpm test:ssg   # verify the generated HTML after building
 pnpm exec tsc --noEmit
 ```
 
-The payload is regenerated from result JSONs with `python scripts/wsv/build_site_data.py`.
+Publish the contents of `dist/` to a static host. `index.html` renders the default board;
+the other boards are linked as `leaderboard-*.html`. No server-side Vue process or SPA
+fallback is required to serve those files.
+
+Regenerate the payload from result JSONs with
+`python scripts/wsv/build_site_data.py --payload src/data/openwsv.generated.json`, then rebuild.
 
 ## License and data notes
 

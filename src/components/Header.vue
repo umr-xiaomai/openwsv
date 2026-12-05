@@ -2,12 +2,9 @@
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { Github, Menu, Moon, Sun, X } from 'lucide-vue-next';
 import { BENCHMARK } from '../data/openwsv';
+import SiteLogo from './SiteLogo.vue';
 import { UPSTREAM_REPO_LABEL, UPSTREAM_REPO_URL } from './links';
 import { useTheme } from '../composables/useTheme';
-
-const emit = defineEmits<{
-  (e: 'navigate', targetId: string): void;
-}>();
 
 const { theme, toggleTheme } = useTheme();
 
@@ -35,7 +32,6 @@ const isActive = (id: string): boolean => activeSection.value === id;
 const go = (id: string) => {
   activeSection.value = id;
   mobileOpen.value = false;
-  emit('navigate', id);
 };
 
 const onKeydown = (event: KeyboardEvent) => {
@@ -98,23 +94,8 @@ onBeforeUnmount(() => {
     >
       <!-- Left: brand -->
       <div class="flex min-w-0 items-center gap-3">
-        <a href="#top" class="group flex min-w-0 items-center gap-2.5 text-foreground" aria-label="OpenWSV home">
-          <svg
-            class="h-6 w-auto shrink-0 transition-transform duration-200 group-hover:scale-105"
-            viewBox="0 0 32 32"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <polygon points="16,2 30,10 30,22 16,30 2,22 2,10" />
-            <line x1="16" y1="2" x2="16" y2="30" />
-            <line x1="2" y1="10" x2="30" y2="22" />
-            <line x1="30" y1="10" x2="2" y2="22" />
-            <circle cx="16" cy="16" r="2.5" fill="currentColor" />
-          </svg>
+        <a href="#top" class="group flex min-w-0 items-center gap-1.5 text-foreground" aria-label="OpenWSV home">
+          <SiteLogo class="size-7 shrink-0 transition-transform duration-200 group-hover:scale-105" />
           <div class="flex min-w-0 items-baseline gap-2">
             <span
               class="truncate text-[18px] font-semibold leading-none tracking-[-0.02em] text-foreground"
@@ -127,10 +108,10 @@ onBeforeUnmount(() => {
 
       <!-- Center: anchor nav -->
       <nav class="hidden items-center justify-center gap-1 text-sm md:flex md:justify-self-center" aria-label="Page navigation">
-        <button
+        <a
           v-for="item in NAV_ITEMS"
           :key="item.id"
-          type="button"
+          :href="`#${item.id}`"
           :data-nav-id="item.id"
           class="relative inline-flex h-8 cursor-pointer items-center justify-center rounded-md px-3 transition-colors"
           :class="
@@ -147,7 +128,7 @@ onBeforeUnmount(() => {
             class="absolute bottom-0 left-2 right-2 h-[2px] rounded-full bg-foreground"
             aria-hidden="true"
           />
-        </button>
+        </a>
       </nav>
 
       <!-- Right: framework chip + theme toggle + repo + mobile toggle -->
@@ -194,11 +175,11 @@ onBeforeUnmount(() => {
       class="absolute inset-x-0 top-full z-50 border-b border-border bg-background shadow-lg md:hidden"
     >
       <nav class="mx-auto max-w-6xl px-4 py-2 sm:px-6" aria-label="Mobile navigation">
-        <button
+        <a
           v-for="item in NAV_ITEMS"
           :key="`mobile-${item.id}`"
-          type="button"
-          class="w-full cursor-pointer rounded-md px-3 py-2 text-left text-sm transition-colors"
+          :href="`#${item.id}`"
+          class="block w-full cursor-pointer rounded-md px-3 py-2 text-left text-sm transition-colors"
           :class="
             isActive(item.id)
               ? 'bg-accent/50 font-medium text-foreground'
@@ -207,7 +188,7 @@ onBeforeUnmount(() => {
           @click="go(item.id)"
         >
           {{ item.label }}
-        </button>
+        </a>
         <div class="my-2 border-t border-border" aria-hidden="true" />
         <button
           type="button"

@@ -9,26 +9,24 @@ import ReproSection from './components/ReproSection.vue';
 import Footer from './components/Footer.vue';
 import { useTheme } from './composables/useTheme';
 
+defineProps<{ initialBoardId: string }>();
+
 const { initTheme } = useTheme();
 
 onMounted(() => {
   initTheme();
 });
-
-const scrollToSection = (sectionId: string) => {
-  document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
-};
 </script>
 
 <template>
   <div class="flex min-h-screen flex-col bg-background text-foreground transition-colors duration-150">
-    <Header @navigate="scrollToSection" />
+    <Header />
 
     <main class="flex-1">
-      <Hero @navigate="scrollToSection" />
+      <Hero />
 
       <div class="mx-auto w-full max-w-6xl px-4 sm:px-6">
-        <LeaderboardSection />
+        <LeaderboardSection :initial-board-id="initialBoardId" />
         <ProtocolSection />
         <DatasetsSection />
         <ReproSection />

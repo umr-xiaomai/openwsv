@@ -26,6 +26,10 @@ export function useTheme() {
       if (metaThemeColor) {
         metaThemeColor.setAttribute('content', targetTheme === 'dark' ? '#141414' : '#ffffff');
       }
+
+      const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+      const href = icon?.dataset[`${targetTheme}Href`];
+      if (href && icon.getAttribute('href') !== href) icon.setAttribute('href', href);
     }
   };
 

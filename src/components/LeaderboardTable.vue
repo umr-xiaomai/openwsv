@@ -66,7 +66,7 @@ const getMarginOfError = (ci: [number, number] | null) => {
 </script>
 
 <template>
-  <div class="w-full overflow-x-auto border border-t-0 border-border bg-card">
+  <div class="relative w-full overflow-x-auto border border-t-0 border-border bg-card">
     <table class="w-full min-w-[760px] border-collapse text-left text-xs" data-leaderboard-table>
       <thead>
         <tr class="border-b border-border bg-muted/25 font-mono text-[10px] uppercase tracking-wider text-muted-foreground select-none">

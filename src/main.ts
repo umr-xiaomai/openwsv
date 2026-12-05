@@ -1,5 +1,9 @@
-import { createApp } from 'vue';
+import { createApp, createSSRApp } from 'vue';
 import './index.css';
 import App from './App.vue';
+import { boardIdFromPath } from './boardPages';
 
-createApp(App).mount('#app');
+const root = document.querySelector<HTMLElement>('#app')!;
+const prerenderedBoard = root.dataset.ssgBoard;
+const create = prerenderedBoard ? createSSRApp : createApp;
+create(App, { initialBoardId: prerenderedBoard ?? boardIdFromPath(location.pathname) }).mount(root);

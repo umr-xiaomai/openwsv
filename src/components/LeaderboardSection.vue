@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import {
   Search,
   SlidersHorizontal,
@@ -17,10 +17,10 @@ import SectionHeader from './SectionHeader.vue';
 import LeaderboardBars from './LeaderboardBars.vue';
 import LeaderboardTable from './LeaderboardTable.vue';
 import ModelCompareModal from './ModelCompareModal.vue';
+import { boardHref, boardIdFromPath, boardPageMetadata } from '../boardPages';
 import {
   BOARDS,
   COMPOSITE,
-  DEFAULT_BOARD,
   findBoard,
   fmtCount,
   isPending,
@@ -30,8 +30,32 @@ import {
   type BoardRow,
 } from '../data/openwsv';
 
-const activeId = ref(DEFAULT_BOARD);
+const props = defineProps<{ initialBoardId: string }>();
+const activeId = ref(props.initialBoardId);
 const activeBoard = computed<Board>(() => findBoard(activeId.value) ?? BOARDS[0]);
+
+function setBoard(id: string) {
+  activeId.value = id;
+  const { title, description } = boardPageMetadata(id);
+  document.title = title;
+  document.querySelector('meta[name="description"]')?.setAttribute('content', description);
+}
+
+function openBoard(event: MouseEvent, id: string) {
+  if (event.button !== 0 || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (id === activeId.value) return;
+  event.preventDefault();
+  history.pushState(null, '', (event.currentTarget as HTMLAnchorElement).href);
+  setBoard(id);
+}
+
+const restoreBoard = () => setBoard(boardIdFromPath(location.pathname));
+
+onMounted(() => {
+  setBoard(activeId.value);
+  window.addEventListener('popstate', restoreBoard);
+});
+onUnmounted(() => window.removeEventListener('popstate', restoreBoard));
 
 // Controls
 const searchQuery = ref('');
@@ -137,17 +161,15 @@ const nLabel = (board: Board): string => {
     </p>
 
     <!-- Board tabs -->
-    <div
+    <nav
       class="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
-      role="tablist"
       aria-label="Leaderboard boards"
     >
-      <button
+      <a
         v-for="board in BOARDS"
         :key="board.id"
-        type="button"
-        role="tab"
-        :aria-selected="activeId === board.id"
+        :href="boardHref(board.id)"
+        :aria-current="activeId === board.id ? 'page' : undefined"
         :data-board-tab="board.id"
         :data-pending="String(isPending(board))"
         class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 border px-2.5 text-[12px] rounded transition-colors"
@@ -156,7 +178,7 @@ const nLabel = (board: Board): string => {
             ? 'border-foreground bg-foreground text-background font-medium'
             : 'border-border bg-background text-muted-foreground hover:text-foreground hover:border-foreground/40'
         "
-        @click="activeId = board.id"
+        @click="openBoard($event, board.id)"
       >
         <span>{{ tabLabel(board) }}</span>
         <span
@@ -166,8 +188,8 @@ const nLabel = (board: Board): string => {
         >
           pending
         </span>
-      </button>
-    </div>
+      </a>
+    </nav>
 
     <!-- Active board wrapper -->
     <div class="mt-4" :data-active-board="activeBoard.id">

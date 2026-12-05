@@ -1,41 +1,21 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import {
-  Search,
-  SlidersHorizontal,
-  Table2,
-  BarChart2,
-  Columns,
-  Scale,
-  Copy,
-  Check,
-  X,
-  Layers,
-  Sparkles,
-} from 'lucide-vue-next';
-import SectionHeader from './SectionHeader.vue';
+import { BarChart2, Check, ChevronDown, Columns, Copy, Hourglass, Scale, Search, Table2, X } from 'lucide-vue-next';
 import LeaderboardBars from './LeaderboardBars.vue';
 import LeaderboardTable from './LeaderboardTable.vue';
 import ModelCompareModal from './ModelCompareModal.vue';
 import { boardHref, boardIdFromPath, boardPageMetadata } from '../boardPages';
-import {
-  BOARDS,
-  COMPOSITE,
-  findBoard,
-  fmtCount,
-  isPending,
-  rowsOf,
-  modelProvider,
-  type Board,
-  type BoardRow,
-} from '../data/openwsv';
+import { BOARDS, COMPOSITE, findBoard, fmtCount, isPending, rowsOf, modelProvider, type BoardRow } from '../data/openwsv';
 
 const props = defineProps<{ initialBoardId: string }>();
 const activeId = ref(props.initialBoardId);
-const activeBoard = computed<Board>(() => findBoard(activeId.value) ?? BOARDS[0]);
+const activeBoard = computed(() => findBoard(activeId.value) ?? BOARDS[0]);
+const totalRows = computed(() => rowsOf(activeBoard.value));
+const copiedBoard = ref(false);
 
 function setBoard(id: string) {
   activeId.value = id;
+  copiedBoard.value = false;
   const { title, description } = boardPageMetadata(id);
   document.title = title;
   document.querySelector('meta[name="description"]')?.setAttribute('content', description);
@@ -50,121 +30,79 @@ function openBoard(event: MouseEvent, id: string) {
 }
 
 const restoreBoard = () => setBoard(boardIdFromPath(location.pathname));
+const tabs = ref<HTMLElement>();
 
 onMounted(() => {
   setBoard(activeId.value);
+  const currentTab = tabs.value?.querySelector<HTMLElement>('[aria-current="page"]');
+  if (tabs.value && currentTab) {
+    tabs.value.scrollLeft = Math.max(0, currentTab.offsetLeft + currentTab.offsetWidth - tabs.value.clientWidth + 4);
+  }
   window.addEventListener('popstate', restoreBoard);
 });
 onUnmounted(() => window.removeEventListener('popstate', restoreBoard));
 
-// Controls
 const searchQuery = ref('');
-const archFilter = ref<'all' | 'vlm' | 'structured' | 'covered'>('all');
-const viewMode = ref<'split' | 'table' | 'chart'>('split');
-const sortBy = ref<'value-desc' | 'value-asc' | 'ci-spread' | 'coverage-desc' | 'label-asc'>('value-desc');
+const archFilter = ref('all');
+const viewMode = ref('split');
+const views = [
+  { value: 'split', label: 'Split', icon: Columns, title: 'Chart and table' },
+  { value: 'chart', label: 'Chart', icon: BarChart2, title: 'Chart only' },
+  { value: 'table', label: 'Table', icon: Table2, title: 'Table only' },
+];
 
-// Model comparison state
 const selectedModels = ref<BoardRow[]>([]);
 const isCompareOpen = ref(false);
+const selectedIds = computed(() => selectedModels.value.map((m) => m.id));
 
-const toggleSelectModel = (row: BoardRow) => {
-  const index = selectedModels.value.findIndex((m) => m.id === row.id);
-  if (index >= 0) {
-    selectedModels.value.splice(index, 1);
-  } else {
-    selectedModels.value.push(row);
-  }
-};
+function removeModelFromCompare(id: string) {
+  selectedModels.value = selectedModels.value.filter((m) => m.id !== id);
+  if (!selectedModels.value.length) isCompareOpen.value = false;
+}
 
-const removeModelFromCompare = (modelId: string) => {
-  selectedModels.value = selectedModels.value.filter((m) => m.id !== modelId);
-  if (selectedModels.value.length === 0) {
-    isCompareOpen.value = false;
-  }
-};
+function toggleSelectModel(row: BoardRow) {
+  if (selectedIds.value.includes(row.id)) removeModelFromCompare(row.id);
+  else selectedModels.value.push(row);
+}
 
-const clearSelection = () => {
-  selectedModels.value = [];
-};
-
-// Copy board JSON
-const copiedBoard = ref(false);
-const copyBoardJson = async () => {
+async function copyBoardJson() {
+  const board = activeBoard.value;
   try {
-    await navigator.clipboard.writeText(JSON.stringify(activeBoard.value, null, 2));
+    await navigator.clipboard.writeText(JSON.stringify(board, null, 2));
+    if (activeId.value !== board.id) return;
     copiedBoard.value = true;
-    setTimeout(() => {
-      copiedBoard.value = false;
+    window.setTimeout(() => {
+      if (activeId.value === board.id) copiedBoard.value = false;
     }, 1600);
   } catch {
-    // ignore
+    copiedBoard.value = false;
   }
-};
+}
 
-// Filtered and sorted rows
-const processedRows = computed<BoardRow[]>(() => {
-  let list = rowsOf(activeBoard.value).slice();
-
-  // 1. Search Query
-  if (searchQuery.value.trim()) {
-    const q = searchQuery.value.toLowerCase().trim();
-    list = list.filter((r) => {
-      const provider = modelProvider(r.id).toLowerCase();
-      return r.label.toLowerCase().includes(q) || r.id.toLowerCase().includes(q) || provider.includes(q);
-    });
-  }
-
-  // 2. Architecture / Coverage Filter
-  if (archFilter.value === 'vlm') {
-    list = list.filter((r) => !r.usesHarnessBoxes);
-  } else if (archFilter.value === 'structured') {
-    list = list.filter((r) => r.usesHarnessBoxes);
-  } else if (archFilter.value === 'covered') {
-    list = list.filter((r) => r.coverage === 1);
-  }
-
-  // 3. Sorting
-  list.sort((a, b) => {
-    if (sortBy.value === 'value-desc') return b.value - a.value;
-    if (sortBy.value === 'value-asc') return a.value - b.value;
-    if (sortBy.value === 'coverage-desc') return (b.coverage ?? 0) - (a.coverage ?? 0);
-    if (sortBy.value === 'ci-spread') {
-      const spreadA = a.ci ? Math.abs(a.ci[1] - a.ci[0]) : 0;
-      const spreadB = b.ci ? Math.abs(b.ci[1] - b.ci[0]) : 0;
-      return spreadA - spreadB;
-    }
-    if (sortBy.value === 'label-asc') return a.label.localeCompare(b.label);
-    return 0;
+const rankedRows = computed(() => totalRows.value.slice().sort((a, b) => b.value - a.value));
+const ranks = computed(() => new Map(rankedRows.value.map(({ id }, i) => [id, i + 1])));
+const processedRows = computed(() => {
+  const q = searchQuery.value.toLowerCase().trim();
+  return rankedRows.value.filter((row) => {
+    if (archFilter.value === 'vlm' && row.usesHarnessBoxes) return false;
+    if (archFilter.value === 'structured' && !row.usesHarnessBoxes) return false;
+    if (archFilter.value === 'covered' && row.coverage !== 1) return false;
+    return !q || [row.label, row.id, modelProvider(row.id)].some((name) => name.toLowerCase().includes(q));
   });
-
-  return list;
 });
 
-/** Tab labels */
-const tabLabel = (board: Board): string => (board.id === 'overall' ? 'Overall' : board.label);
-
-const nLabel = (board: Board): string => {
-  const parts: string[] = [];
-  if (board.n != null) parts.push(`n = ${fmtCount(board.n)}`);
-  if (!isPending(board)) parts.push('accuracy');
-  return parts.join(' · ');
+const tabLabels: Record<string, string> = {
+  t1: 'T1 Single-image',
+  t1_relation: 'T1 Relation subset',
+  t7: 'T7 Cross-frame',
 };
 </script>
 
 <template>
-  <section id="leaderboard" class="mt-14 scroll-mt-20 sm:mt-20">
-    <SectionHeader index="01" title="Leaderboard" />
+  <section id="leaderboard" class="band-section min-w-0" tabindex="-1" aria-labelledby="leaderboard-title">
+    <h2 id="leaderboard-title" class="border-t border-border pt-3 font-display text-[28px] leading-tight sm:pt-4 sm:text-[34px]">Leaderboard</h2>
 
-    <p class="mb-4 text-[12px] leading-relaxed text-muted-foreground">
-      <span class="font-mono text-foreground/85">{{ COMPOSITE.label }}</span>
-      = {{ COMPOSITE.method }}
-    </p>
-
-    <!-- Board tabs -->
-    <nav
-      class="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
-      aria-label="Leaderboard boards"
-    >
+    <nav ref="tabs" class="board-tabs mt-3" aria-label="Leaderboard boards">
       <a
         v-for="board in BOARDS"
         :key="board.id"
@@ -172,231 +110,146 @@ const nLabel = (board: Board): string => {
         :aria-current="activeId === board.id ? 'page' : undefined"
         :data-board-tab="board.id"
         :data-pending="String(isPending(board))"
-        class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 border px-2.5 text-[12px] rounded transition-colors"
-        :class="
-          activeId === board.id
-            ? 'border-foreground bg-foreground text-background font-medium'
-            : 'border-border bg-background text-muted-foreground hover:text-foreground hover:border-foreground/40'
-        "
+        :title="board.label"
+        class="board-tab"
         @click="openBoard($event, board.id)"
       >
-        <span>{{ tabLabel(board) }}</span>
-        <span
-          v-if="isPending(board)"
-          class="font-mono text-[9px] uppercase tracking-wider"
-          :class="activeId === board.id ? 'text-background/70' : 'text-muted-foreground/70'"
-        >
-          pending
-        </span>
+        {{ tabLabels[board.id] ?? board.label }}
+        <Hourglass v-if="isPending(board)" class="size-3" aria-label="Pending" />
       </a>
     </nav>
 
-    <!-- Active board wrapper -->
-    <div class="mt-4" :data-active-board="activeBoard.id">
-      <div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <div class="flex flex-wrap items-baseline gap-2">
-          <h3 class="text-[16px] font-semibold tracking-tight text-foreground">
-            {{ activeBoard.label }}
-          </h3>
-          <span v-if="activeBoard.note" class="font-mono text-[11px] text-muted-foreground">
-            {{ activeBoard.note }}
-          </span>
-        </div>
-        <div class="flex items-center gap-2">
-          <span v-if="nLabel(activeBoard)" class="font-mono text-[10px] text-muted-foreground">
-            {{ nLabel(activeBoard) }}
-          </span>
-          <button
-            v-if="!isPending(activeBoard)"
-            type="button"
-            class="inline-flex items-center gap-1 text-[11px] font-mono text-muted-foreground hover:text-foreground border border-border px-2 py-0.5 rounded transition-colors"
-            :title="'Copy raw JSON for ' + activeBoard.label"
-            @click="copyBoardJson"
-          >
-            <Check v-if="copiedBoard" class="size-3 text-emerald-500" />
-            <Copy v-else class="size-3" />
-            <span>{{ copiedBoard ? 'Copied' : 'JSON' }}</span>
-          </button>
-        </div>
+    <div class="mt-3" :data-active-board="activeBoard.id">
+      <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <h3 class="text-[17px] font-semibold">{{ activeBoard.label }}</h3>
+        <span v-if="activeBoard.n != null && !isPending(activeBoard)" class="text-[12px] text-muted-foreground tabular-nums">n = {{ fmtCount(activeBoard.n) }}</span>
       </div>
 
-      <!-- Pending board placeholder -->
-      <template v-if="isPending(activeBoard)">
-        <div
-          data-pending-board
-          class="border border-border bg-card/40 px-6 py-14 text-center rounded-lg"
-        >
-          <div class="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-            pending
-          </div>
-          <div class="mt-2 text-[16px] font-medium text-foreground">Not measured yet</div>
-          <p class="mt-1.5 text-[12px] leading-relaxed text-muted-foreground">
-            This board has no scores yet, so no numbers are shown.
-          </p>
-          <p v-if="activeBoard.n != null" class="mt-1 font-mono text-[11px] text-muted-foreground">
-            Planned n = {{ fmtCount(activeBoard.n) }}
-          </p>
-          <p v-if="activeBoard.note" class="mt-1 font-mono text-[11px] text-muted-foreground">
-            {{ activeBoard.note }}
-          </p>
-        </div>
-      </template>
+      <div v-if="isPending(activeBoard)" data-pending-board class="mt-4 rounded-lg border border-border py-12 text-center">
+        <Hourglass class="mx-auto mb-3 size-5 text-brand" />
+        <div class="font-display text-2xl">Not measured yet</div>
+        <p v-if="activeBoard.n != null" class="mt-2 text-sm text-muted-foreground">Planned n = {{ fmtCount(activeBoard.n) }}</p>
+        <p v-if="activeBoard.note" class="mt-2 text-sm text-muted-foreground">{{ activeBoard.note }}</p>
+      </div>
 
-      <!-- Scored board -->
       <template v-else>
-        <!-- Artificial Analysis Style Interactive Controls Toolbar -->
-        <div class="mb-3 flex flex-wrap items-center justify-between gap-3 border border-border bg-card/70 p-2.5 rounded-t-lg">
-          <!-- Left: Search Input -->
-          <div class="relative flex-1 min-w-[200px] max-w-sm">
-            <Search class="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <input
-              v-model="searchQuery"
-              type="text"
-              placeholder="Search models or providers..."
-              class="h-8 w-full rounded border border-border bg-background pl-8 pr-7 text-xs text-foreground placeholder:text-muted-foreground/60 focus:border-foreground/50 focus:outline-none"
-            />
-            <button
-              v-if="searchQuery"
-              type="button"
-              class="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              @click="searchQuery = ''"
-            >
-              <X class="size-3" />
-            </button>
+        <div class="toolbar mt-2 mb-3.5">
+          <div class="toolbar-filters">
+            <div class="search-field">
+              <Search class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <input v-model="searchQuery" type="text" aria-label="Search models or providers" placeholder="Search models" />
+              <button v-if="searchQuery" type="button" class="absolute inset-y-0 right-0 flex w-8 items-center justify-center text-muted-foreground hover:text-foreground" title="Clear search" aria-label="Clear search" @click="searchQuery = ''"><X class="size-3.5" /></button>
+            </div>
+            <div class="relative min-w-0">
+              <select v-model="archFilter" aria-label="Filter models" class="h-9 w-full appearance-none rounded-md border border-border bg-background py-0 pr-7 pl-2.5 text-[13px]">
+                <option value="all">All models</option>
+                <option value="vlm">Text VLMs</option>
+                <option value="structured">Structured</option>
+                <option value="covered">100% coverage</option>
+              </select>
+              <ChevronDown class="pointer-events-none absolute top-1/2 right-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            </div>
           </div>
-
-          <!-- Middle: Architecture Filter Pills -->
-          <div class="flex items-center gap-1 text-xs">
-            <button
-              type="button"
-              class="h-7 px-2.5 rounded text-[11px] font-medium transition-colors"
-              :class="archFilter === 'all' ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground hover:bg-muted'"
-              @click="archFilter = 'all'"
-            >
-              All ({{ rowsOf(activeBoard).length }})
-            </button>
-            <button
-              type="button"
-              class="h-7 px-2.5 rounded text-[11px] font-medium transition-colors"
-              :class="archFilter === 'vlm' ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground hover:bg-muted'"
-              title="Text-only Multimodal Large Language Models (No boxes provided)"
-              @click="archFilter = 'vlm'"
-            >
-              Text VLMs
-            </button>
-            <button
-              type="button"
-              class="h-7 px-2.5 rounded text-[11px] font-medium transition-colors"
-              :class="archFilter === 'structured' ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground hover:bg-muted'"
-              title="Structured World-State Models consuming GroundingDINO boxes"
-              @click="archFilter = 'structured'"
-            >
-              Structured
-            </button>
-            <button
-              type="button"
-              class="h-7 px-2.5 rounded text-[11px] font-medium transition-colors"
-              :class="archFilter === 'covered' ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground hover:bg-muted'"
-              title="Models with 100% test suite coverage"
-              @click="archFilter = 'covered'"
-            >
-              100% Coverage
-            </button>
-          </div>
-
-          <!-- Right: View Mode Toggle -->
-          <div class="flex items-center gap-1 border border-border rounded p-0.5 bg-background">
-            <button
-              type="button"
-              class="h-6 px-2 rounded flex items-center gap-1 text-[11px] transition-colors"
-              :class="viewMode === 'split' ? 'bg-muted text-foreground font-medium' : 'text-muted-foreground hover:text-foreground'"
-              title="Split View (Chart + Table)"
-              @click="viewMode = 'split'"
-            >
-              <Columns class="size-3" />
-              <span>Split</span>
-            </button>
-            <button
-              type="button"
-              class="h-6 px-2 rounded flex items-center gap-1 text-[11px] transition-colors"
-              :class="viewMode === 'chart' ? 'bg-muted text-foreground font-medium' : 'text-muted-foreground hover:text-foreground'"
-              title="Visual Chart Only"
-              @click="viewMode = 'chart'"
-            >
-              <BarChart2 class="size-3" />
-              <span>Chart</span>
-            </button>
-            <button
-              type="button"
-              class="h-6 px-2 rounded flex items-center gap-1 text-[11px] transition-colors"
-              :class="viewMode === 'table' ? 'bg-muted text-foreground font-medium' : 'text-muted-foreground hover:text-foreground'"
-              title="Detailed Table Only"
-              @click="viewMode = 'table'"
-            >
-              <Table2 class="size-3" />
-              <span>Table</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="flex gap-0.5 rounded-md border border-border bg-muted p-0.5" role="group" aria-label="Leaderboard view">
+              <button v-for="view in views" :key="view.value" type="button" class="view-button" :aria-pressed="viewMode === view.value" :title="view.title" @click="viewMode = view.value">
+                <component :is="view.icon" class="size-3.5 shrink-0" />
+                {{ view.label }}
+              </button>
+            </div>
+            <button type="button" class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground" :title="`Copy raw JSON for ${activeBoard.label}`" @click="copyBoardJson">
+              <Check v-if="copiedBoard" class="size-3.5" /><Copy v-else class="size-3.5" />
+              {{ copiedBoard ? 'Copied' : 'JSON' }}
             </button>
           </div>
         </div>
 
-        <!-- Leaderboard Visualizations according to View Mode -->
-        <div class="space-y-0">
-          <LeaderboardBars
-            v-if="viewMode === 'split' || viewMode === 'chart'"
-            :board="activeBoard"
-            :rows="processedRows"
-          />
-          <LeaderboardTable
-            v-if="viewMode === 'split' || viewMode === 'table'"
-            :board="activeBoard"
-            :rows="processedRows"
-            :selected-model-ids="selectedModels.map((m) => m.id)"
-            @toggle-select-model="toggleSelectModel"
-          />
-        </div>
-
-        <!-- Sticky Floating Model Comparison Bar (Artificial Analysis Style) -->
-        <div
-          v-if="selectedModels.length > 0"
-          class="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-full border border-border bg-card/95 px-4 py-2.5 shadow-2xl backdrop-blur-md"
-        >
-          <div class="flex items-center gap-2">
-            <Scale class="size-4 text-foreground" />
-            <span class="text-xs font-semibold text-foreground">
-              {{ selectedModels.length }} model{{ selectedModels.length > 1 ? 's' : '' }} selected
-            </span>
+        <template v-if="processedRows.length">
+          <LeaderboardBars v-if="viewMode !== 'table'" :rows="processedRows" />
+          <div v-if="viewMode !== 'chart'" :class="{ 'mt-7': viewMode === 'split' }">
+            <h4 class="mb-2.5 font-display text-[24px] leading-tight">Model results</h4>
+            <LeaderboardTable :key="activeBoard.id" :rows="processedRows" :ranks="ranks" :selected-model-ids="selectedIds" @toggle-select-model="toggleSelectModel" />
           </div>
-
-          <button
-            type="button"
-            class="inline-flex h-7 items-center gap-1.5 rounded-full bg-foreground px-3 text-xs font-medium text-background hover:opacity-90 transition-opacity"
-            @click="isCompareOpen = true"
-          >
-            <span>Compare Head-to-Head</span>
-          </button>
-
-          <button
-            type="button"
-            class="text-xs text-muted-foreground hover:text-foreground px-1"
-            @click="clearSelection"
-          >
-            Clear
-          </button>
+        </template>
+        <div v-else class="rounded-lg border border-border py-12 text-center">
+          <Search class="mx-auto mb-2 size-5 text-muted-foreground" />
+          <p class="text-sm font-semibold">No matching models</p>
+          <button type="button" class="mt-2 text-sm text-brand underline" @click="searchQuery = ''; archFilter = 'all'">Reset filters</button>
         </div>
 
-        <!-- Head-to-Head Comparison Modal -->
-        <ModelCompareModal
-          :is-open="isCompareOpen"
-          :models="selectedModels"
-          @close="isCompareOpen = false"
-          @remove-model="removeModelFromCompare"
-        />
-
-        <div class="mt-3 flex flex-wrap items-center justify-between text-[11px] leading-relaxed text-muted-foreground px-1">
-          <span>Not covered ≠ wrong; accuracy is reported with a 95% bootstrap CI.</span>
-          <span class="font-mono">Showing {{ processedRows.length }} of {{ rowsOf(activeBoard).length }} models</span>
+        <div class="mt-3 flex flex-wrap justify-between gap-x-4 gap-y-1 text-[12px] leading-relaxed text-muted-foreground">
+          <span>Unanswered tasks are excluded from accuracy. Intervals use 95% bootstrap confidence.</span>
+          <span aria-live="polite" class="tabular-nums">Showing {{ processedRows.length }} of {{ totalRows.length }} models</span>
+        </div>
+        <div class="mt-3 max-w-4xl space-y-1 text-[13px] leading-relaxed text-muted-foreground">
+          <p v-if="activeBoard.note">{{ activeBoard.note }}</p>
+          <p v-if="activeBoard.id === 'overall'">{{ COMPOSITE.method }}</p>
         </div>
       </template>
+
+      <div v-if="selectedModels.length" class="compare-tray">
+        <span class="inline-flex items-center gap-1.5 text-[13px] font-semibold"><Scale class="size-4 shrink-0" />{{ selectedModels.length }} selected</span>
+        <button type="button" class="h-8 rounded-md bg-foreground px-3 text-[13px] font-semibold text-background hover:opacity-85" @click="isCompareOpen = true">Compare</button>
+        <button type="button" class="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground" title="Clear selection" aria-label="Clear selection" @click="selectedModels = []"><X class="size-4" /></button>
+      </div>
+      <ModelCompareModal :is-open="isCompareOpen" :models="selectedModels" @close="isCompareOpen = false" @remove-model="removeModelFromCompare" />
     </div>
   </section>
 </template>
+
+<style scoped>
+.board-tabs {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 24px;
+  background: var(--muted);
+  padding: 4px;
+}
+
+.board-tab {
+  display: flex;
+  min-height: 35px;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  border-radius: 20px;
+  padding-inline: 13px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.board-tab:hover { background: var(--background); color: var(--foreground); }
+.board-tab[aria-current] { background: var(--foreground); color: var(--background); }
+.board-tab:focus-visible { outline-offset: -2px; }
+
+.toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 9px; }
+.toolbar-filters { display: grid; grid-template-columns: minmax(0, 16rem) max-content; width: min(100%, 27rem); gap: 8px; }
+.search-field { position: relative; min-width: 0; }
+.search-field input { width: 100%; min-width: 0; height: 36px; border: 1px solid var(--border); border-radius: 6px; padding-inline: 32px; font-size: 13px; }
+.view-button { display: inline-flex; height: 28px; align-items: center; gap: 5px; border: 1px solid transparent; border-radius: 4px; padding-inline: 8px; color: var(--muted-foreground); font-size: 12px; }
+.view-button:hover, .view-button[aria-pressed='true'] { color: var(--foreground); }
+.view-button[aria-pressed='true'] { background: var(--background); border-color: var(--border); }
+
+.compare-tray {
+  position: fixed;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 40;
+  display: flex;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  align-items: center;
+  gap: 10px;
+  transform: translateX(-50%);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  padding: 5px 6px 5px 12px;
+  box-shadow: 0 8px 28px #0002;
+}
+</style>

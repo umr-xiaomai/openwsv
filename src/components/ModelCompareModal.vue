@@ -1,30 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { X, Check, ArrowRight, Scale, ShieldCheck, AlertCircle } from 'lucide-vue-next';
-import {
-  type BoardRow,
-  fmtPct,
-  fmtCi,
-  fmtCoverage,
-  modelColor,
-  modelProvider,
-  getModelSuiteScores,
-  SHIPPED_BOARDS,
-  type SuiteScoreItem,
-} from '../data/openwsv';
+import { X } from 'lucide-vue-next';
+import { fmtCi, fmtCoverage, fmtPct, getModelSuiteScores, modelColor, modelProvider, type BoardRow } from '../data/openwsv';
+import ModalShell from './ModalShell.vue';
 
-const props = defineProps<{
-  models: BoardRow[];
-  isOpen: boolean;
-}>();
+const props = defineProps<{ models: BoardRow[]; isOpen: boolean }>();
+const emit = defineEmits<{ close: []; removeModel: [modelId: string] }>();
 
-const emit = defineEmits<{
-  (e: 'close'): void;
-  (e: 'removeModel', modelId: string): void;
-}>();
-
-// Compare across core suites
-const SUITE_LIST = [
+const suites = [
   { id: 'overall', label: 'Overall Composite' },
   { id: 't4', label: 'T4 Spatial Change' },
   { id: 't5', label: 'T5 Relation Change' },
@@ -34,203 +17,64 @@ const SUITE_LIST = [
   { id: 't1_relation', label: 'T1 Relation Subset' },
 ];
 
-const modelComparisons = computed(() => {
-  return props.models.map((model) => {
-    const suites = getModelSuiteScores(model.id);
-    const suiteMap = new Map<string, SuiteScoreItem>();
-    suites.forEach((s) => suiteMap.set(s.boardId, s));
-    return {
-      model,
-      provider: modelProvider(model.id),
-      color: modelColor(model.id),
-      suiteMap,
-    };
-  });
-});
+const columns = computed(() => props.models.map((model) => ({
+  model,
+  provider: modelProvider(model.id),
+  color: modelColor(model.id),
+  scores: new Map(getModelSuiteScores(model.id).map((score) => [score.boardId, score])),
+})));
 
-const getScoreForSuite = (suiteMap: Map<string, SuiteScoreItem>, suiteId: string) => {
-  return suiteMap.get(suiteId) ?? null;
-};
-
-// Calculate delta between model 0 and model 1 for each suite if exactly 2 models
-const getDelta = (s1Val: number | null, s2Val: number | null) => {
-  if (s1Val == null || s2Val == null) return null;
-  const diff = (s1Val - s2Val) * 100;
-  return diff;
-};
+const comparisons = computed(() => suites.map((suite) => {
+  const scores = columns.value.map((column) => column.scores.get(suite.id));
+  const delta = scores.length === 2 && scores[0] && scores[1] ? (scores[0].value - scores[1].value) * 100 : null;
+  return { suite, scores, delta };
+}));
 </script>
 
 <template>
-  <div
-    v-if="isOpen"
-    class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6"
-    role="dialog"
-    aria-modal="true"
-  >
-    <!-- Backdrop -->
-    <div
-      class="fixed inset-0 bg-black/65 backdrop-blur-sm transition-opacity"
-      @click="emit('close')"
-    />
+  <ModalShell :open="isOpen" title="Model Comparison" wide @close="emit('close')">
+    <template #subtitle>Cross-suite benchmarking under the frozen openwsv-1 protocol</template>
 
-    <!-- Modal Box -->
-    <div
-      class="relative z-10 flex max-h-[92vh] w-full max-w-4xl flex-col rounded-lg border border-border bg-card shadow-2xl overflow-hidden"
-    >
-      <!-- Header -->
-      <div class="flex items-center justify-between border-b border-border px-5 py-4 bg-muted/20">
-        <div class="flex items-center gap-2.5">
-          <div class="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-foreground">
-            <Scale class="size-4 text-foreground" />
-          </div>
-          <div>
-            <h3 class="text-base font-semibold text-foreground">
-              Head-to-Head Model Comparison
-            </h3>
-            <p class="text-xs text-muted-foreground">
-              Cross-suite benchmarking under frozen openwsv-1 protocol
-            </p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          class="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-          @click="emit('close')"
-        >
-          <X class="size-4" />
-        </button>
-      </div>
-
-      <!-- Models Header Bar -->
-      <div class="grid border-b border-border bg-background px-5 py-3 gap-4" :style="{ gridTemplateColumns: `160px repeat(${models.length}, minmax(0, 1fr))` }">
-        <div class="flex items-center text-xs font-mono uppercase text-muted-foreground">
-          Model / Architecture
-        </div>
-        <div
-          v-for="item in modelComparisons"
-          :key="item.model.id"
-          class="flex items-center justify-between rounded-md border border-border/80 bg-muted/15 px-3 py-2"
-        >
-          <div class="min-w-0 pr-2">
-            <div class="flex items-center gap-1.5">
-              <span
-                class="size-2 rounded-full shrink-0"
-                :style="{ backgroundColor: item.color }"
-              />
-              <span class="truncate font-semibold text-xs text-foreground">{{ item.model.label }}</span>
-            </div>
-            <div class="flex items-center gap-1.5 mt-0.5 text-[11px] text-muted-foreground">
-              <span>{{ item.provider }}</span>
-              <span>·</span>
-              <span>{{ item.model.usesHarnessBoxes ? 'Structured' : 'Text VLM' }}</span>
-            </div>
-          </div>
-          <button
-            v-if="models.length > 2"
-            type="button"
-            class="text-muted-foreground hover:text-foreground text-xs"
-            title="Remove from comparison"
-            @click="emit('removeModel', item.model.id)"
-          >
-            <X class="size-3.5" />
-          </button>
-        </div>
-      </div>
-
-      <!-- Content Table (Scrollable) -->
-      <div class="flex-1 overflow-y-auto px-5 py-4 divide-y divide-border/60">
-        <!-- Suite comparisons -->
-        <div
-          v-for="suite in SUITE_LIST"
-          :key="suite.id"
-          class="grid py-3.5 items-center gap-4 text-xs"
-          :style="{ gridTemplateColumns: `160px repeat(${models.length}, minmax(0, 1fr))` }"
-        >
-          <!-- Suite Info -->
-          <div>
-            <div class="font-medium text-foreground text-xs">{{ suite.label }}</div>
-            <div class="font-mono text-[10px] text-muted-foreground uppercase">{{ suite.id }}</div>
-          </div>
-
-          <!-- Model Scores for this suite -->
-          <div
-            v-for="(item, idx) in modelComparisons"
-            :key="item.model.id"
-            class="min-w-0"
-          >
-            <div v-if="getScoreForSuite(item.suiteMap, suite.id)" class="space-y-1">
-              <div class="flex items-baseline justify-between gap-1">
-                <span class="font-mono font-bold text-sm tabular-nums text-foreground">
-                  {{ fmtPct(getScoreForSuite(item.suiteMap, suite.id)!.value) }}
-                </span>
-                <span
-                  v-if="models.length === 2 && idx === 0"
-                  class="font-mono text-[10px] font-medium"
-                  :class="
-                    (getDelta(
-                      getScoreForSuite(item.suiteMap, suite.id)?.value ?? null,
-                      getScoreForSuite(modelComparisons[1].suiteMap, suite.id)?.value ?? null
-                    ) ?? 0) >= 0
-                      ? 'text-emerald-500'
-                      : 'text-rose-500'
-                  "
-                >
-                  {{
-                    (getDelta(
-                      getScoreForSuite(item.suiteMap, suite.id)?.value ?? null,
-                      getScoreForSuite(modelComparisons[1].suiteMap, suite.id)?.value ?? null
-                    ) ?? 0) >= 0 ? '+' : ''
-                  }}{{
-                    (
-                      getDelta(
-                        getScoreForSuite(item.suiteMap, suite.id)?.value ?? null,
-                        getScoreForSuite(modelComparisons[1].suiteMap, suite.id)?.value ?? null
-                      ) ?? 0
-                    ).toFixed(2)
-                  }}%
-                </span>
+    <div class="min-h-0 overflow-auto" tabindex="0" role="region" aria-label="Cross-suite comparison table">
+      <table class="w-full table-fixed border-separate border-spacing-0 text-left text-[13px] tabular-nums" :style="{ minWidth: `${130 + 170 * columns.length}px` }">
+        <thead class="sticky top-0 z-20 bg-muted">
+          <tr>
+            <th scope="col" class="suite-header sticky left-0 z-10 w-32 border-b border-r border-border bg-muted p-3 align-bottom text-[12px] text-muted-foreground">Suite</th>
+            <th v-for="column in columns" :key="column.model.id" scope="col" class="border-b border-border p-3 align-top">
+              <div class="flex items-start gap-1.5">
+                <span class="mt-1.5 size-2 shrink-0" :style="{ background: column.color }" aria-hidden="true" />
+                <span class="min-w-0 flex-1 break-words">{{ column.model.label }}</span>
+                <button v-if="models.length > 2" type="button" class="flex size-6 shrink-0 items-center justify-center rounded hover:bg-accent" :aria-label="`Remove ${column.model.label} from comparison`" title="Remove model" @click="emit('removeModel', column.model.id)"><X class="size-3.5" /></button>
               </div>
-
-              <!-- Mini Bar -->
-              <div class="h-1.5 w-full rounded-full bg-muted/40 overflow-hidden">
-                <div
-                  class="h-full rounded-full transition-all duration-300"
-                  :style="{
-                    width: `${getScoreForSuite(item.suiteMap, suite.id)!.value * 100}%`,
-                    backgroundColor: item.color,
-                  }"
-                />
-              </div>
-
-              <div class="flex items-center justify-between font-mono text-[10px] text-muted-foreground pt-0.5">
-                <span>CI: {{ fmtCi(getScoreForSuite(item.suiteMap, suite.id)!.ci) }}</span>
-                <span>Cov: {{ fmtCoverage(getScoreForSuite(item.suiteMap, suite.id)!.coverage) }}</span>
-              </div>
-            </div>
-
-            <!-- Not measured / pending -->
-            <div v-else class="text-muted-foreground/60 font-mono text-[11px] italic">
-              pending / unmeasured
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Footer Notes -->
-      <div class="flex items-center justify-between border-t border-border px-5 py-3 bg-muted/20 text-xs text-muted-foreground">
-        <div class="flex items-center gap-1.5">
-          <ShieldCheck class="size-3.5 text-emerald-500" />
-          <span>Scores reflect frozen GroundingDINO detector and deterministic exact-match evaluation.</span>
-        </div>
-        <button
-          type="button"
-          class="h-7 px-3 rounded bg-foreground text-background text-xs font-medium hover:opacity-90 transition-opacity"
-          @click="emit('close')"
-        >
-          Close
-        </button>
-      </div>
+              <div class="mt-1 text-[11px] font-normal text-muted-foreground">{{ column.provider }} &middot; {{ column.model.usesHarnessBoxes ? 'Structured' : 'Text VLM' }}</div>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="{ suite, scores, delta } in comparisons" :key="suite.id">
+            <th scope="row" class="sticky left-0 z-10 border-b border-r border-border bg-card p-3 align-top font-semibold">{{ suite.label }}</th>
+            <td v-for="(score, index) in scores" :key="columns[index].model.id" class="border-b border-border p-3 align-top">
+              <template v-if="score">
+                <div class="flex flex-wrap items-baseline justify-between gap-1">
+                  <span class="font-semibold">{{ fmtPct(score.value) }}</span>
+                  <span v-if="index === 0 && delta != null" class="text-[11px] text-brand">{{ delta >= 0 ? '+' : '' }}{{ delta.toFixed(2) }} pp</span>
+                </div>
+                <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                  <div class="h-full" :style="{ width: `${score.value * 100}%`, background: columns[index].color }" />
+                </div>
+                <div class="mt-1.5 text-[11px] text-muted-foreground">CI: {{ fmtCi(score.ci) }}</div>
+                <div class="text-[11px] text-muted-foreground">Coverage: {{ fmtCoverage(score.coverage) }}</div>
+              </template>
+              <span v-else class="text-[12px] text-muted-foreground">Not measured</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
-  </div>
+
+    <div class="flex shrink-0 items-center justify-between gap-3 border-t border-border px-4 py-3 sm:px-5">
+      <p class="text-[12px] text-muted-foreground">Frozen GroundingDINO detector and deterministic scoring.</p>
+      <button type="button" class="h-8 rounded-md border border-border px-3 text-[12px] hover:bg-muted" @click="emit('close')">Close</button>
+    </div>
+  </ModalShell>
 </template>

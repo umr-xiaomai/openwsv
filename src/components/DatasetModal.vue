@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
-import { ArrowUpRight, Check, Copy, X } from 'lucide-vue-next';
+import { computed, ref } from 'vue';
+import { ArrowUpRight, Check, Copy } from 'lucide-vue-next';
 import { DATASET_DETAILS, type DatasetDetail } from '../data/datasetDetails';
 import { UPSTREAM_REPO_LABEL, UPSTREAM_REPO_URL } from './links';
+import ModalShell from './ModalShell.vue';
 
 const props = defineProps<{
   datasetId: string | null;
@@ -50,99 +51,27 @@ const copySample = async () => {
   }
 };
 
-const handleKeydown = (event: KeyboardEvent) => {
-  if (event.key === 'Escape') {
-    emit('close');
-  }
-};
-
-watch(
-  () => props.datasetId,
-  (newVal) => {
-    if (typeof document !== 'undefined') {
-      if (newVal) {
-        document.body.style.overflow = 'hidden';
-      } else {
-        document.body.style.overflow = '';
-      }
-    }
-  }
-);
-
-onMounted(() => {
-  document.addEventListener('keydown', handleKeydown);
-});
-
-onBeforeUnmount(() => {
-  document.removeEventListener('keydown', handleKeydown);
-  if (typeof document !== 'undefined') {
-    document.body.style.overflow = '';
-  }
-});
 </script>
 
 <template>
-  <Transition name="modal-fade">
-    <div
-      v-if="detail"
-      class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6"
-      role="dialog"
-      aria-modal="true"
-      :aria-labelledby="`dataset-title-${detail.id}`"
-    >
-      <!-- Backdrop -->
-      <div
-        class="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
-        aria-hidden="true"
-        @click="emit('close')"
-      />
-
-      <!-- Dialog panel -->
-      <div
-        class="relative flex max-h-[90vh] w-full max-w-3xl flex-col border border-border bg-card shadow-2xl transition-all"
-        @click.stop
-      >
-        <!-- Modal Header -->
-        <div class="flex items-start justify-between gap-4 border-b border-border bg-muted/20 px-5 py-4 sm:px-6">
-          <div class="min-w-0">
-            <span class="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-              {{ detail.id }}
-            </span>
-            <h2
-              :id="`dataset-title-${detail.id}`"
-              class="mt-1 text-lg font-semibold tracking-tight text-foreground sm:text-xl"
-            >
-              {{ detail.name }}
-            </h2>
-            <p class="mt-0.5 text-xs text-muted-foreground">
-              {{ detail.subtitle }} · <span class="font-mono text-foreground/80">{{ detail.n }}</span>
-            </p>
-          </div>
-
-          <button
-            type="button"
-            class="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center border border-border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            aria-label="Close dialog"
-            @click="emit('close')"
-          >
-            <X class="size-4" />
-          </button>
-        </div>
-
-        <!-- Modal Scrollable Content -->
-        <div class="space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+  <ModalShell :open="!!detail" :title="detail?.name ?? 'Dataset details'" @close="emit('close')">
+    <template v-if="detail" #subtitle>
+      {{ detail.id }} &middot; {{ detail.subtitle }} &middot; {{ detail.n }}
+    </template>
+    <template v-if="detail" #default>
+        <div class="min-h-0 space-y-5 overflow-y-auto px-4 py-4 sm:px-5">
           <!-- 1. Key Specs (clean horizontal grid, no nested card boxes) -->
           <div class="grid grid-cols-1 gap-3 border-b border-border/80 pb-4 text-xs sm:grid-cols-3">
             <div>
-              <span class="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Task Format</span>
+              <span class="text-[12px] font-semibold text-brand">Task format</span>
               <div class="mt-1 font-medium text-foreground">{{ detail.taskFormat }}</div>
             </div>
             <div>
-              <span class="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Target Models</span>
+              <span class="text-[12px] font-semibold text-brand">Target models</span>
               <div class="mt-1 font-medium text-foreground">{{ detail.targetModels }}</div>
             </div>
             <div>
-              <span class="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Associated Boards</span>
+              <span class="text-[12px] font-semibold text-brand">Associated boards</span>
               <div class="mt-1 font-mono text-[11px] text-foreground">{{ detail.boards.join(' · ') }}</div>
             </div>
           </div>
@@ -150,9 +79,9 @@ onBeforeUnmount(() => {
           <!-- 2. Capabilities & Protocol -->
           <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <div>
-              <h4 class="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+              <h3 class="text-[13px] font-semibold">
                 Evaluated Capabilities
-              </h4>
+              </h3>
               <ul class="mt-2 space-y-1.5 text-xs text-foreground/90">
                 <li
                   v-for="(cap, i) in detail.capabilities"
@@ -166,9 +95,9 @@ onBeforeUnmount(() => {
             </div>
 
             <div>
-              <h4 class="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+              <h3 class="text-[13px] font-semibold">
                 Protocol & Rules
-              </h4>
+              </h3>
               <ul class="mt-2 space-y-1.5 text-xs text-muted-foreground">
                 <li
                   v-for="(rule, i) in detail.protocolNotes"
@@ -185,12 +114,12 @@ onBeforeUnmount(() => {
           <!-- 3. Sample Data Preview -->
           <div>
             <div class="flex items-center justify-between gap-2 pb-1.5">
-              <span class="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+              <span class="text-[13px] font-semibold">
                 Sample JSON
               </span>
               <button
                 type="button"
-                class="inline-flex h-6 cursor-pointer items-center gap-1 border border-border bg-background px-2 font-mono text-[10px] text-muted-foreground transition-colors hover:text-foreground"
+                class="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2 text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
                 @click="copySample"
               >
                 <Check v-if="copiedSample" class="size-3 text-emerald-500" />
@@ -199,19 +128,19 @@ onBeforeUnmount(() => {
               </button>
             </div>
             <pre
-              class="max-h-48 overflow-x-auto border border-border bg-card/60 p-3 font-mono text-[11px] leading-relaxed text-foreground select-text"
+              class="max-h-48 overflow-auto rounded-md border border-border bg-muted p-3 font-mono text-[12px] leading-relaxed"
             >{{ formattedJson }}</pre>
           </div>
 
           <!-- 4. Reproduction CLI Command -->
           <div>
             <div class="flex items-center justify-between gap-2 pb-1.5">
-              <span class="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+              <span class="text-[13px] font-semibold">
                 CLI Command
               </span>
               <button
                 type="button"
-                class="inline-flex h-6 cursor-pointer items-center gap-1 border border-border bg-background px-2 font-mono text-[10px] text-muted-foreground transition-colors hover:text-foreground"
+                class="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2 text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
                 @click="copyCommand"
               >
                 <Check v-if="copiedCommand" class="size-3 text-emerald-500" />
@@ -220,54 +149,31 @@ onBeforeUnmount(() => {
               </button>
             </div>
             <pre
-              class="overflow-x-auto border border-border bg-card/60 px-3 py-2.5 font-mono text-[11px] leading-relaxed text-foreground"
+              class="overflow-x-auto rounded-md border border-border bg-muted px-3 py-2.5 font-mono text-[12px] leading-relaxed"
             ><code>{{ detail.cliCommand }}</code></pre>
           </div>
         </div>
 
         <!-- Modal Footer -->
-        <div class="flex items-center justify-between border-t border-border bg-muted/20 px-5 py-3 sm:px-6">
+        <div class="flex shrink-0 items-center justify-between gap-3 border-t border-border px-4 py-3 sm:px-5">
           <a
             :href="UPSTREAM_REPO_URL"
             target="_blank"
             rel="noopener noreferrer"
-            class="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+            class="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground hover:text-foreground hover:underline"
           >
             <span>View dataset in {{ UPSTREAM_REPO_LABEL }}</span>
-            <ArrowUpRight class="size-3" />
+            <ArrowUpRight class="size-3 shrink-0" />
           </a>
 
           <button
             type="button"
-            class="inline-flex h-7 cursor-pointer items-center border border-border bg-background px-3 font-mono text-[11px] text-foreground transition-colors hover:bg-accent"
+            class="h-8 rounded-md border border-border px-3 text-[12px] hover:bg-muted"
             @click="emit('close')"
           >
             Close
           </button>
         </div>
-      </div>
-    </div>
-  </Transition>
+    </template>
+  </ModalShell>
 </template>
-
-<style scoped>
-.modal-fade-enter-active,
-.modal-fade-leave-active {
-  transition: opacity 160ms ease-out;
-}
-
-.modal-fade-enter-from,
-.modal-fade-leave-to {
-  opacity: 0;
-}
-
-.modal-fade-enter-active :deep(.relative),
-.modal-fade-leave-active :deep(.relative) {
-  transition: transform 160ms ease-out;
-}
-
-.modal-fade-enter-from :deep(.relative),
-.modal-fade-leave-to :deep(.relative) {
-  transform: scale(0.98);
-}
-</style>

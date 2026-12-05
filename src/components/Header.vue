@@ -1,220 +1,102 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { Github, Menu, Moon, Sun, X } from 'lucide-vue-next';
 import { BENCHMARK } from '../data/openwsv';
-import SiteLogo from './SiteLogo.vue';
-import { UPSTREAM_REPO_LABEL, UPSTREAM_REPO_URL } from './links';
 import { useTheme } from '../composables/useTheme';
+import SiteLogo from './SiteLogo.vue';
+import { UPSTREAM_REPO_URL } from './links';
 
-const { theme, toggleTheme } = useTheme();
-
-interface NavItem {
-  id: string;
-  label: string;
-}
-
-const NAV_ITEMS: NavItem[] = [
+const NAV_ITEMS = [
   { id: 'leaderboard', label: 'Leaderboard' },
   { id: 'protocol', label: 'Protocol' },
   { id: 'datasets', label: 'Datasets' },
   { id: 'repro', label: 'Reproduce' },
 ];
 
-const activeSection = ref<string | null>(null);
+const { theme, toggleTheme } = useTheme();
+const activeSection = ref('leaderboard');
 const mobileOpen = ref(false);
-const headerRef = ref<HTMLElement | null>(null);
+const header = ref<HTMLElement>();
+const menuButton = ref<HTMLButtonElement>();
 
-let observer: IntersectionObserver | null = null;
-const ratios = new Map<string, number>();
+function updateActiveSection() {
+  const top = (header.value?.getBoundingClientRect().bottom ?? 76) + 24;
+  activeSection.value = NAV_ITEMS.findLast(({ id }) => {
+    const section = document.getElementById(id);
+    return section && section.getBoundingClientRect().top <= top;
+  })?.id ?? 'leaderboard';
+}
 
-const isActive = (id: string): boolean => activeSection.value === id;
-
-const go = (id: string) => {
-  activeSection.value = id;
-  mobileOpen.value = false;
-};
-
-const onKeydown = (event: KeyboardEvent) => {
-  if (event.key === 'Escape') mobileOpen.value = false;
-};
-
-const onPointerDown = (event: PointerEvent) => {
-  if (!mobileOpen.value) return;
-  const target = event.target as Node | null;
-  if (headerRef.value && target && !headerRef.value.contains(target)) {
+function closeMenu(event: KeyboardEvent) {
+  if (event.key === 'Escape' && mobileOpen.value) {
     mobileOpen.value = false;
+    menuButton.value?.focus();
   }
-};
+}
+
+function dismissMenu(event: PointerEvent) {
+  if (event.target instanceof Node && !header.value?.contains(event.target)) mobileOpen.value = false;
+}
 
 onMounted(() => {
-  if (typeof IntersectionObserver !== 'undefined') {
-    observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          ratios.set(entry.target.id, entry.isIntersecting ? entry.intersectionRatio : 0);
-        }
-        let nextActive: string | null = null;
-        let maxRatio = 0;
-        for (const item of NAV_ITEMS) {
-          const ratio = ratios.get(item.id) ?? 0;
-          if (ratio > maxRatio) {
-            maxRatio = ratio;
-            nextActive = item.id;
-          }
-        }
-        activeSection.value = maxRatio > 0 ? nextActive : null;
-      },
-      { rootMargin: '-25% 0px -55% 0px', threshold: [0, 0.1, 0.25, 0.5, 0.75, 1] },
-    );
-    for (const item of NAV_ITEMS) {
-      const el = document.getElementById(item.id);
-      if (el) observer.observe(el);
-    }
-  }
-
-  document.addEventListener('keydown', onKeydown);
-  document.addEventListener('pointerdown', onPointerDown);
+  updateActiveSection();
+  window.addEventListener('scroll', updateActiveSection, { passive: true });
+  window.addEventListener('resize', updateActiveSection);
+  document.addEventListener('keydown', closeMenu);
+  document.addEventListener('pointerdown', dismissMenu);
 });
 
 onBeforeUnmount(() => {
-  observer?.disconnect();
-  observer = null;
-  document.removeEventListener('keydown', onKeydown);
-  document.removeEventListener('pointerdown', onPointerDown);
+  window.removeEventListener('scroll', updateActiveSection);
+  window.removeEventListener('resize', updateActiveSection);
+  document.removeEventListener('keydown', closeMenu);
+  document.removeEventListener('pointerdown', dismissMenu);
 });
 </script>
 
 <template>
-  <header
-    ref="headerRef"
-    class="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-sm"
-  >
-    <div
-      class="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
-    >
-      <!-- Left: brand -->
-      <div class="flex min-w-0 items-center gap-3">
-        <a href="#top" class="group flex min-w-0 items-center gap-1.5 text-foreground" aria-label="OpenWSV home">
-          <SiteLogo class="size-7 shrink-0 transition-transform duration-200 group-hover:scale-105" />
-          <div class="flex min-w-0 items-baseline gap-2">
-            <span
-              class="truncate text-[18px] font-semibold leading-none tracking-[-0.02em] text-foreground"
-            >
-              {{ BENCHMARK.name }}
-            </span>
-          </div>
-        </a>
-      </div>
+  <header ref="header" class="sticky top-0 z-40 border-b border-border bg-background">
+    <div class="site-container flex h-[68px] items-center justify-between gap-3 md:grid md:h-[76px] md:grid-cols-[1fr_auto_1fr]">
+      <a href="#top" class="inline-flex h-9 w-fit items-center gap-1.5 rounded-full bg-muted py-0.5 pr-3 pl-1.5 text-foreground hover:bg-accent" aria-label="OpenWSV home" @click="mobileOpen = false">
+        <SiteLogo class="size-7 shrink-0" />
+        <span class="font-display text-[17px] font-bold leading-none">{{ BENCHMARK.name }}</span>
+      </a>
 
-      <!-- Center: anchor nav -->
-      <nav class="hidden items-center justify-center gap-1 text-sm md:flex md:justify-self-center" aria-label="Page navigation">
+      <nav class="hidden items-center gap-0.5 rounded-full bg-muted p-1 md:flex" aria-label="Page navigation">
         <a
           v-for="item in NAV_ITEMS"
           :key="item.id"
           :href="`#${item.id}`"
           :data-nav-id="item.id"
-          class="relative inline-flex h-8 cursor-pointer items-center justify-center rounded-md px-3 transition-colors"
-          :class="
-            isActive(item.id)
-              ? 'bg-accent/50 text-foreground'
-              : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
-          "
-          :aria-current="isActive(item.id) ? 'true' : undefined"
-          @click="go(item.id)"
-        >
-          {{ item.label }}
-          <span
-            v-if="isActive(item.id)"
-            class="absolute bottom-0 left-2 right-2 h-[2px] rounded-full bg-foreground"
-            aria-hidden="true"
-          />
-        </a>
+          :aria-current="activeSection === item.id ? 'location' : undefined"
+          class="flex h-8 items-center rounded-full px-3.5 text-[13px] text-muted-foreground hover:bg-background hover:text-foreground aria-[current=location]:bg-foreground aria-[current=location]:text-background"
+        >{{ item.label }}</a>
       </nav>
 
-      <!-- Right: framework chip + theme toggle + repo + mobile toggle -->
-      <div class="flex shrink-0 items-center justify-end gap-2 md:justify-self-end">
-        <button
-          type="button"
-          class="inline-flex h-8 w-8 cursor-pointer items-center justify-center border border-border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          :title="theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'"
-          :aria-label="theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'"
-          data-theme-toggle
-          @click="toggleTheme"
-        >
+      <div class="flex items-center gap-1.5 justify-self-end">
+        <a :href="UPSTREAM_REPO_URL" target="_blank" rel="noopener noreferrer" class="icon-button" title="GitHub repository" aria-label="GitHub repository">
+          <Github class="size-4" />
+        </a>
+        <button type="button" class="icon-button" :title="theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'" :aria-label="theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'" @click="toggleTheme">
           <Sun v-if="theme === 'dark'" class="size-4" />
           <Moon v-else class="size-4" />
         </button>
-        <a
-          :href="UPSTREAM_REPO_URL"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="inline-flex h-8 items-center gap-1.5 border border-border bg-background px-2.5 text-foreground transition-colors hover:bg-accent"
-          :aria-label="`${UPSTREAM_REPO_LABEL} on GitHub`"
-        >
-          <Github class="size-3.5 shrink-0" />
-          <span class="hidden text-xs font-medium sm:inline">{{ UPSTREAM_REPO_LABEL }}</span>
-        </a>
-        <button
-          type="button"
-          class="inline-flex h-8 w-8 cursor-pointer items-center justify-center border border-border bg-background text-foreground transition-colors hover:bg-accent md:hidden"
-          :aria-expanded="mobileOpen"
-          aria-controls="mobile-nav"
-          :aria-label="mobileOpen ? 'Close navigation' : 'Open navigation'"
-          @click="mobileOpen = !mobileOpen"
-        >
+        <button ref="menuButton" type="button" class="icon-button md:hidden!" aria-label="Navigation menu" aria-controls="mobile-navigation" :aria-expanded="mobileOpen" @click="mobileOpen = !mobileOpen">
           <X v-if="mobileOpen" class="size-4" />
           <Menu v-else class="size-4" />
         </button>
       </div>
     </div>
 
-    <!-- Mobile panel -->
-    <div
-      v-if="mobileOpen"
-      id="mobile-nav"
-      class="absolute inset-x-0 top-full z-50 border-b border-border bg-background shadow-lg md:hidden"
-    >
-      <nav class="mx-auto max-w-6xl px-4 py-2 sm:px-6" aria-label="Mobile navigation">
-        <a
-          v-for="item in NAV_ITEMS"
-          :key="`mobile-${item.id}`"
-          :href="`#${item.id}`"
-          class="block w-full cursor-pointer rounded-md px-3 py-2 text-left text-sm transition-colors"
-          :class="
-            isActive(item.id)
-              ? 'bg-accent/50 font-medium text-foreground'
-              : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
-          "
-          @click="go(item.id)"
-        >
-          {{ item.label }}
-        </a>
-        <div class="my-2 border-t border-border" aria-hidden="true" />
-        <button
-          type="button"
-          class="flex w-full cursor-pointer items-center justify-between rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
-          @click="toggleTheme"
-        >
-          <span class="flex items-center gap-2">
-            <Sun v-if="theme === 'dark'" class="size-4" />
-            <Moon v-else class="size-4" />
-            <span>Theme</span>
-          </span>
-          <span class="font-mono text-[11px] capitalize text-foreground">
-            {{ theme === 'dark' ? 'Dark' : 'Light' }}
-          </span>
-        </button>
-        <a
-          :href="UPSTREAM_REPO_URL"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="flex items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
-          @click="mobileOpen = false"
-        >
-          <Github class="size-4 shrink-0" />
-          <span class="truncate font-mono text-xs">{{ UPSTREAM_REPO_LABEL }}</span>
-        </a>
-      </nav>
-    </div>
+    <nav v-show="mobileOpen" id="mobile-navigation" class="site-container grid gap-1 border-t border-border py-2 md:hidden!" aria-label="Mobile page navigation">
+      <a
+        v-for="item in NAV_ITEMS"
+        :key="item.id"
+        :href="`#${item.id}`"
+        :aria-current="activeSection === item.id ? 'location' : undefined"
+        class="rounded-md px-3 py-2.5 text-sm hover:bg-muted aria-[current=location]:bg-muted aria-[current=location]:font-semibold"
+        @click="mobileOpen = false"
+      >{{ item.label }}</a>
+    </nav>
   </header>
 </template>

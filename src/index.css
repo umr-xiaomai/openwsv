@@ -1,8 +1,9 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: Arial, "Helvetica Neue", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-display: Georgia, "Times New Roman", serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -20,15 +21,16 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-border: var(--border);
   --color-ring: var(--ring);
+  --color-brand: var(--brand);
 }
 
 @layer base {
   :root {
-    color-scheme: light dark;
+    color-scheme: light;
 
     /* Light Theme (Clean academic white) */
     --background: oklch(100% 0 0);
-    --foreground: oklch(14.5% 0 0);
+    --foreground: #141416;
     --card: oklch(100% 0 0);
     --card-foreground: oklch(14.5% 0 0);
     --popover: oklch(100% 0 0);
@@ -37,12 +39,13 @@
     --primary-foreground: oklch(98.5% 0 0);
     --secondary: oklch(96.5% 0 0);
     --secondary-foreground: oklch(20.5% 0 0);
-    --muted: oklch(96.5% 0 0);
-    --muted-foreground: oklch(48% 0 0);
-    --accent: oklch(95% 0 0);
+    --muted: #f4f4f5;
+    --muted-foreground: #606067;
+    --accent: #ededf0;
     --accent-foreground: oklch(14.5% 0 0);
-    --border: oklch(91.5% 0 0);
-    --ring: oklch(14.5% 0 0);
+    --border: #dadadd;
+    --ring: #7a245f;
+    --brand: #7a245f;
 
     /* Model family colors */
     --color-starlife: #0284c7;
@@ -76,11 +79,12 @@
     --secondary: #222222;
     --secondary-foreground: oklch(98.5% 0 0);
     --muted: #202020;
-    --muted-foreground: oklch(72% 0 0);
+    --muted-foreground: #b2b1b8;
     --accent: #252525;
     --accent-foreground: oklch(98.5% 0 0);
-    --border: #282828;
-    --ring: oklch(98.5% 0 0);
+    --border: #38383c;
+    --ring: #f0a7d5;
+    --brand: #f0a7d5;
 
     --color-starlife: #38bdf8;
     --color-gemini: #4285f4;
@@ -107,6 +111,82 @@
     color: var(--foreground);
     font-family: var(--font-sans);
   }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+
+  button:enabled { cursor: pointer; }
+  html:has(dialog[open]) { overflow: hidden; }
+}
+
+.site-container {
+  width: 100%;
+  max-width: 96rem;
+  margin-inline: auto;
+  padding-inline: 20px;
+  min-width: 0;
+}
+
+.content-layout {
+  display: grid;
+  grid-template: 'intro' 'board' 'brief' 'reference' / minmax(0, 1fr);
+}
+
+.content-intro { grid-area: intro; }
+.content-board { grid-area: board; }
+.content-brief { grid-area: brief; margin-top: 32px; }
+
+@media (min-width: 1024px) {
+  .content-layout {
+    grid-template: 'intro brief' 'board board' 'reference reference' / minmax(0, 1fr) minmax(270px, 23%);
+    column-gap: 48px;
+  }
+  .content-brief { margin-top: 40px; }
+}
+
+.reference-sections {
+  grid-area: reference;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 56px;
+  margin-block: 64px 72px;
+}
+
+.band-section { scroll-margin-top: 90px; }
+
+.icon-button {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.icon-button:hover { background: var(--accent); }
+
+.skip-link {
+  position: fixed;
+  z-index: 60;
+  top: 12px;
+  left: 12px;
+  padding: 8px 12px;
+  transform: translateY(calc(-100% - 16px));
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.skip-link:focus { transform: none; }
+
+@media (max-width: 479px) {
+  .site-container { padding-inline: 16px; }
+  .reference-sections { gap: 40px; margin-block: 48px; }
 }
 
 /* Custom Scrollbar */

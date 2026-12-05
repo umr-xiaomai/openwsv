@@ -53,13 +53,23 @@ for (const board of payload.boards) {
     }
 
     const modelIds = [...html.matchAll(/<tr\b[^>]*\bdata-model-id="([^"]+)"/g)].map((match) => match[1]);
+    const metricIds = [...html.matchAll(/<figure\b[^>]*\bdata-metric="([^"]+)"/g)].map((match) => match[1]);
+    const plottedIds = [...html.matchAll(/<div\b[^>]*data-bar-row[^>]*\bdata-model-id="([^"]+)"/g)].map((match) => match[1]);
     if (board.state === 'pending') {
       assert.match(html, /Not measured yet/);
       assert.deepEqual(modelIds, []);
+      assert.deepEqual(metricIds, []);
     } else {
       assert.match(html, /<table\b/);
       assert.deepEqual(modelIds.sort(), (board.rows ?? []).map((row) => row.id).sort());
+      assert.deepEqual(metricIds, ['accuracy', 'ci', 'coverage']);
+      assert.deepEqual(plottedIds.sort(), modelIds);
     }
+
+    const datasetIds = [...html.matchAll(/<button\b[^>]*\bdata-dataset-id="([^"]+)"/g)].map((match) => match[1]);
+    assert.deepEqual(datasetIds, payload.datasets.map((dataset) => dataset.id));
+    assert.match(html, /data-protocol-table/);
+    assert.match(html, /data-repro-command/);
 
     for (const [pattern, type] of [
       [/<script\b[^>]*src="(\.\/assets\/[^"]+\.js)"/, 'JavaScript'],

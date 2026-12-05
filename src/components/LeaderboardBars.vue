@@ -1,233 +1,143 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import {
-  fmtCount,
-  fmtCoverage,
-  fmtPct,
-  isIncompleteCoverage,
-  modelColor,
-  sortedRows,
-  type Board,
-} from '../data/openwsv';
+import { fmtCi, fmtCoverage, fmtPct, modelColor, type BoardRow } from '../data/openwsv';
 
-const props = defineProps<{
-  board: Board;
-  rows?: BoardRow[];
-}>();
+const props = defineProps<{ rows: BoardRow[] }>();
+const metrics = [
+  { id: 'accuracy', title: 'Accuracy', note: 'Correct answers among covered tasks', color: 'var(--brand)' },
+  { id: 'ci', title: '95% Confidence Interval', note: 'Bootstrap range and point estimate', color: 'var(--color-starlife)' },
+  { id: 'coverage', title: 'Coverage', note: 'Share of tasks with a scorable answer', color: 'var(--color-zhipu)' },
+] as const;
 
-const rows = computed(() => props.rows ?? sortedRows(props.board));
+const percentageScale = [0, 25, 50, 75, 100];
+const ciScale = computed(() => {
+  const endpoints = props.rows.flatMap((row) => row.ci?.map((p) => p * 100) ?? []);
+  if (!endpoints.length) return percentageScale;
+  const min = Math.min(...endpoints);
+  const max = Math.max(...endpoints);
+  const step = [1, 2, 5, 10, 20, 25].find((size) => Math.ceil(max / size) - Math.floor(min / size) <= 4) ?? 25;
+  const low = Math.max(0, Math.floor(min / step) * step - (min === max && min > 0 ? step : 0));
+  const high = Math.min(100, Math.max(low + step, Math.ceil(max / step) * step));
+  return Array.from({ length: (high - low) / step + 1 }, (_, i) => low + i * step);
+});
 
-const widthOf = (value: number): string => `${Math.min(100, Math.max(0, value * 100)).toFixed(2)}%`;
-const ciLeft = (ci: [number, number] | null): string => `${((ci?.[0] ?? 0) * 100).toFixed(2)}%`;
-const ciWidth = (ci: [number, number] | null): string =>
-  `${Math.max(0, ((ci?.[1] ?? 0) - (ci?.[0] ?? 0)) * 100).toFixed(2)}%`;
-const pointLeft = (value: number): string => `${Math.min(100, Math.max(0, value * 100)).toFixed(2)}%`;
+function ciPosition(value: number) {
+  const first = ciScale.value[0];
+  const last = ciScale.value[ciScale.value.length - 1];
+  return (value * 100 - first) / (last - first) * 100;
+}
+
+const barHeight = (value: number | null) => `${Math.max(0, Math.min(1, value ?? 0)) * 100}%`;
 </script>
 
 <template>
-  <div data-leaderboard-bars class="border border-border bg-card/40 px-4 pb-4 pt-3 sm:px-5">
-    <div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-      <span class="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
-        accuracy<template v-if="board.n != null"> · n = {{ fmtCount(board.n) }}</template>
-      </span>
-      <span class="font-mono text-[10px] text-muted-foreground/80">0–100 scale · 95% CI whiskers</span>
-    </div>
+  <div data-leaderboard-bars class="metrics-grid">
+    <figure v-for="metric in metrics" :key="metric.id" :data-metric="metric.id" class="metric-panel">
+      <figcaption>
+        <h4 class="flex items-center gap-2.5 font-display text-[21px] leading-tight sm:text-[24px]">
+          <span class="size-3 shrink-0" :style="{ background: metric.color }" aria-hidden="true" />
+          {{ metric.title }}
+        </h4>
+        <p class="mt-1.5 text-[12px] leading-snug text-muted-foreground">{{ metric.note }}</p>
+      </figcaption>
 
-    <div class="bars">
-      <div class="relative pb-5">
-        <div class="chart-grid" aria-hidden="true">
-          <span v-for="tick in [0, 25, 50, 75, 100]" :key="`grid-${tick}`" />
+      <div class="plot" :style="{ '--model-count': rows.length }">
+        <div class="plot-grid" aria-hidden="true">
+          <div
+            v-for="(tick, i) in metric.id === 'ci' ? ciScale : percentageScale"
+            :key="tick"
+            class="plot-rule"
+            :style="{ bottom: `${i / ((metric.id === 'ci' ? ciScale : percentageScale).length - 1) * 100}%` }"
+          ><span>{{ tick }}%</span></div>
         </div>
 
-        <div class="relative space-y-1">
-          <div
-            v-for="row in rows"
-            :key="row.id"
-            data-bar-row
-            :data-model-id="row.id"
-            :data-value="fmtPct(row.value)"
-            :data-bar-width="widthOf(row.value)"
-            :data-harness-boxes="String(row.usesHarnessBoxes)"
-            class="bar-row group rounded-[3px] px-0.5 transition-colors hover:bg-accent/40"
-            :title="`${row.label} · accuracy ${fmtPct(row.value)}${
-              row.ci ? ` · 95% CI ${fmtPct(row.ci[0])}–${fmtPct(row.ci[1])}` : ''
-            }`"
-          >
-            <span class="bar-label text-muted-foreground group-hover:text-foreground">
-              <span
-                class="mr-1.5 inline-block size-1.5 shrink-0 rounded-full"
-                :style="{ backgroundColor: modelColor(row.id) }"
-                aria-hidden="true"
-              />
-              {{ row.label }}
-              <span
-                v-if="isIncompleteCoverage(row)"
-                class="ml-1 font-mono text-[9px] text-foreground/60"
-                :title="`Coverage ${fmtCoverage(row.coverage)}: unanswered tasks are excluded from the denominator`"
-              >
-                [coverage]
-              </span>
-            </span>
-
-            <div class="relative h-3.5 min-w-0 bg-muted/25">
-              <div
-                data-bar-fill
-                class="bar-fill absolute inset-y-0 left-0"
-                :style="{
-                  width: widthOf(row.value),
-                  '--bar-fill': modelColor(row.id),
-                }"
-              />
-              <div v-if="row.ci" class="ci-layer pointer-events-none absolute inset-0" aria-hidden="true">
+        <div
+          v-for="row in rows"
+          :key="row.id"
+          class="plot-model"
+          :data-bar-row="metric.id === 'accuracy' ? '' : undefined"
+          :data-model-id="row.id"
+          :data-value="metric.id === 'accuracy' ? fmtPct(row.value) : undefined"
+          :data-harness-boxes="String(row.usesHarnessBoxes)"
+          :style="{ '--model-color': modelColor(row.id) }"
+          :title="`${row.label}: ${metric.id === 'accuracy' ? fmtPct(row.value) : metric.id === 'coverage' ? fmtCoverage(row.coverage) : fmtCi(row.ci)}`"
+        >
+          <div class="plot-mark" aria-hidden="true">
+            <template v-if="metric.id === 'ci'">
+              <template v-if="row.ci">
                 <span
                   data-ci-range
-                  class="ci-range absolute top-1/2 h-[1.5px] -translate-y-1/2"
-                  :style="{ left: ciLeft(row.ci), width: ciWidth(row.ci) }"
-                />
-                <span
-                  data-ci-cap
-                  class="ci-cap absolute top-1/2 h-[8px] w-[1.5px] -translate-y-1/2"
-                  :style="{ left: ciLeft(row.ci) }"
-                />
-                <span
-                  data-ci-cap
-                  class="ci-cap absolute top-1/2 h-[8px] w-[1.5px] -translate-y-1/2"
-                  :style="{ left: `calc(${ciLeft(row.ci)} + ${ciWidth(row.ci)})` }"
-                />
-                <span
-                  data-ci-point
-                  class="ci-point absolute top-1/2 h-[11px] w-[1.5px] -translate-y-1/2"
-                  :style="{ left: pointLeft(row.value) }"
-                />
-              </div>
-            </div>
-
-            <span class="value-cell font-mono tabular-nums text-foreground">
-              <span data-bar-value class="text-[12px] font-medium">{{ fmtPct(row.value) }}</span>
-              <span
-                v-if="row.ci"
-                data-ci-label
-                class="text-[10px] leading-none text-muted-foreground"
-              >
-                [{{ fmtPct(row.ci[0]) }}–{{ fmtPct(row.ci[1]) }}]
+                  class="interval"
+                  :style="{ bottom: `${ciPosition(row.ci[0])}%`, height: `${ciPosition(row.ci[1]) - ciPosition(row.ci[0])}%` }"
+                ></span>
+                <span data-ci-point class="estimate" :style="{ bottom: `${ciPosition(row.value)}%` }"></span>
+              </template>
+            </template>
+            <template v-else>
+              <span class="plot-value" :data-bar-value="metric.id === 'accuracy' ? '' : undefined" :style="{ bottom: barHeight(metric.id === 'accuracy' ? row.value : row.coverage) }">
+                {{ metric.id === 'accuracy' ? fmtPct(row.value) : fmtCoverage(row.coverage) }}
               </span>
-            </span>
+              <span data-bar-fill class="plot-bar" :style="{ height: barHeight(metric.id === 'accuracy' ? row.value : row.coverage) }"></span>
+            </template>
+          </div>
+          <div class="plot-label">
+            {{ row.label }}
+            <span class="sr-only">: {{ metric.id === 'accuracy' ? fmtPct(row.value) : metric.id === 'coverage' ? fmtCoverage(row.coverage) : fmtCi(row.ci) }}</span>
           </div>
         </div>
-
-        <div class="axis-labels mt-1" aria-hidden="true">
-          <span v-for="tick in [0, 25, 50, 75, 100]" :key="`label-${tick}`">{{ tick }}</span>
-        </div>
       </div>
-    </div>
+    </figure>
   </div>
 </template>
 
 <style scoped>
-.bars {
-  --bar-label-w: 176px;
-  --bar-value-w: 176px;
-  --bar-gap: 10px;
-}
-
-.bar-row {
+.metrics-grid {
   display: grid;
-  grid-template-columns: var(--bar-label-w) minmax(0, 1fr) var(--bar-value-w);
-  align-items: center;
-  gap: var(--bar-gap);
-  min-height: 24px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
 }
 
-.bar-label {
-  display: -webkit-box;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  font-size: 11px;
-  line-height: 1.25;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+@media (min-width: 700px) and (max-width: 1099px) {
+  .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-.value-cell {
-  display: flex;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: 6px;
-  white-space: nowrap;
+@media (min-width: 1100px) {
+  .metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-.bar-fill {
-  background-color: var(--bar-fill);
-  opacity: 0.72;
-  transition:
-    width 300ms ease-out,
-    opacity 300ms ease-out;
+.metric-panel {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px 12px 15px;
+  background: var(--card);
 }
 
-.group:hover .bar-fill {
-  opacity: 1;
+.plot {
+  --plot-height: 151px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--model-count), minmax(0, 1fr));
+  margin: 27px 1px 0 32px;
 }
 
-.ci-layer {
-  opacity: 0.7;
-  transition: opacity 150ms ease-out;
-}
+.plot-grid { position: absolute; inset: 0 0 auto; height: var(--plot-height); }
+.plot-rule { position: absolute; right: 0; left: 0; border-top: 1px dashed var(--border); }
+.plot-rule:first-child { border-top-style: solid; }
+.plot-rule span { position: absolute; right: calc(100% + 5px); transform: translateY(-55%); font-size: 10px; color: var(--muted-foreground); }
+.plot-model { position: relative; min-width: 0; }
+.plot-mark { position: relative; height: var(--plot-height); }
+.plot-bar, .interval, .estimate, .plot-value { position: absolute; left: 50%; transform: translateX(-50%); }
+.plot-bar { bottom: 0; width: min(62%, 49px); border-radius: 4px 4px 0 0; background: var(--model-color); opacity: 0.86; }
+.plot-model:hover .plot-bar { opacity: 1; }
+.plot-value { margin-bottom: 3px; font-size: 10px; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.interval { width: 15px; min-height: 2px; border-block: 2px solid var(--model-color); }
+.interval::before { position: absolute; inset: -1px auto -1px 50%; width: 2px; transform: translateX(-50%); background: var(--model-color); content: ''; }
+.estimate { width: 9px; height: 9px; transform: translate(-50%, 50%); border: 1px solid var(--card); border-radius: 50%; background: var(--model-color); }
+.plot-label { margin: 8px 1px 0; text-align: center; font-size: 10px; line-height: 1.25; overflow-wrap: anywhere; }
 
-.group:hover .ci-layer {
-  opacity: 1;
-}
-
-.ci-range,
-.ci-cap {
-  background-color: var(--foreground);
-  opacity: 0.42;
-}
-
-.ci-point {
-  background-color: var(--foreground);
-  opacity: 0.9;
-}
-
-.chart-grid {
-  position: absolute;
-  top: 0;
-  right: calc(var(--bar-value-w) + var(--bar-gap));
-  bottom: 22px;
-  left: calc(var(--bar-label-w) + var(--bar-gap));
-  display: flex;
-  justify-content: space-between;
-  pointer-events: none;
-}
-
-.chart-grid span {
-  border-left: 1px solid var(--border);
-  opacity: 0.6;
-}
-
-.axis-labels {
-  display: flex;
-  justify-content: space-between;
-  margin-right: calc(var(--bar-value-w) + var(--bar-gap));
-  margin-left: calc(var(--bar-label-w) + var(--bar-gap));
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 9px;
-  color: var(--muted-foreground);
-  opacity: 0.75;
-}
-
-@media (max-width: 639px) {
-  .bars {
-    --bar-label-w: 118px;
-    --bar-value-w: 92px;
-    --bar-gap: 8px;
-  }
-
-  .value-cell {
-    gap: 3px;
-  }
-
-  .value-cell [data-ci-label] {
-    display: none;
-  }
+@media (min-width: 480px) {
+  .metric-panel { padding-inline: 16px; }
+  .plot-label { font-size: 11px; }
 }
 </style>

@@ -2,6 +2,7 @@
 import { onMounted } from 'vue';
 import Header from './components/Header.vue';
 import Hero from './components/Hero.vue';
+import BenchmarkBrief from './components/BenchmarkBrief.vue';
 import LeaderboardSection from './components/LeaderboardSection.vue';
 import ProtocolSection from './components/ProtocolSection.vue';
 import DatasetsSection from './components/DatasetsSection.vue';
@@ -19,14 +20,15 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col bg-background text-foreground transition-colors duration-150">
+  <div class="flex min-h-screen flex-col bg-background text-foreground">
+    <a href="#leaderboard" class="skip-link">Skip to leaderboard</a>
     <Header />
 
-    <main class="flex-1">
-      <Hero />
-
-      <div class="mx-auto w-full max-w-6xl px-4 sm:px-6">
-        <LeaderboardSection :initial-board-id="initialBoardId" />
+    <main class="site-container content-layout flex-1">
+      <Hero class="content-intro" />
+      <LeaderboardSection :initial-board-id="initialBoardId" class="content-board" />
+      <BenchmarkBrief class="content-brief" />
+      <div class="reference-sections">
         <ProtocolSection />
         <DatasetsSection />
         <ReproSection />

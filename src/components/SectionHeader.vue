@@ -2,23 +2,16 @@
 defineProps<{
   index: string;
   title: string;
-  eyebrow?: string;
+  description?: string;
 }>();
 </script>
 
 <template>
-  <div class="mb-6 border-b border-border pb-4">
-    <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-      <div class="flex items-baseline gap-3">
-        <span class="font-mono text-[11px] tabular-nums text-muted-foreground/70">{{ index }}</span>
-        <h2 class="text-xl font-medium tracking-tight text-foreground sm:text-[22px]">
-          {{ title }}
-        </h2>
-      </div>
-      <span v-if="eyebrow" class="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{{ eyebrow }}</span>
-    </div>
-    <div v-if="$slots.default" class="mt-3 max-w-3xl text-[13px] leading-relaxed text-muted-foreground">
-      <slot />
-    </div>
+  <div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-border pt-5">
+    <h2 class="flex items-baseline gap-2.5 font-display text-[28px] leading-tight sm:text-[34px]">
+      {{ title }}
+      <span class="font-sans text-[12px] font-normal text-muted-foreground" aria-hidden="true">{{ index }}</span>
+    </h2>
+    <p v-if="description" class="text-[13px] text-muted-foreground">{{ description }}</p>
   </div>
 </template>
